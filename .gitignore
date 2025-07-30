@@ -1,0 +1,19 @@
+# Prerequisites
+*.d
+
+# Object files
+*.o
+*.elf
+
+# Linker output
+*.map
+
+# Executables
+*.hex
+*.uf2
+
+# CMake
+CMakeCache.txt
+
+# General
+.DS_Store
