@@ -1,7 +1,8 @@
-#include <hardware/gpio.h>
-#include <pico/error.h>
 #include <stdio.h>
 #include <stdlib.h>
+
+#include <hardware/gpio.h>
+#include <pico/error.h>
 #include <pico/stdlib.h>
 
 #define EMBEDDED_CLI_IMPL
@@ -27,6 +28,7 @@ typedef struct {
     uint baseAddr;
     uint length;
     uint bytesPerRow;
+    uint propDelay;
 } dump_parameter;
 
 // default dump parameters
@@ -34,17 +36,21 @@ static const dump_parameter kDefaultParameters = {
     .baseAddr = 0x0000,
     .length = 0x8000,
     .bytesPerRow = 16,
+    .propDelay = 1, // TODO: OE->output propagation delay ≈ 200ns?
 };
 
 static void dumpROM(const dump_parameter *param, uint8_t *buffer)
 {
     uint baseAddr = param->baseAddr;
     for (uint offset = 0; offset < param->length; offset++) {
+        if ((offset & 0xFF) == 0) {
+            gpio_xor_mask(1 << kPinLED);
+        }
         const uint addr = baseAddr + offset;
         uint32_t oe = 0;
         uint32_t outVal = ((oe << 15 ) | addr) << 2; // OE low, starts GP2
         gpio_put_masked(0x03FFFC, outVal);
-        sleep_us(1); // TODO: OE->output propagation delay ≈ 200ns?
+        sleep_us(param->propDelay);
 
         uint32_t inVal = gpio_get_all();
         // lower 5 = GP18..22, upper 3 = GP26-28
@@ -61,6 +67,9 @@ static void dumpROM(const dump_parameter *param, uint8_t *buffer)
             for (uint b = 0; b < curCount; b+=2) {
                 uint idx = curOffset + b;
                 printf(" %02x%02x", buffer[idx], buffer[idx+1]);
+                if ((idx & 0xFF) == 0) {
+                    gpio_xor_mask(1 << kPinLED);
+                }
             }
             curOffset += curCount;
             printf("\r\n");
@@ -81,15 +90,11 @@ static void cliTest([[maybe_unused]] EmbeddedCli *cli, char *args, void *context
 static void cliDump([[maybe_unused]] EmbeddedCli *cli, char *args, void *context)
 {
     dump_parameter param = kDefaultParameters;
+    uint *tokens[] = {&param.baseAddr, &param.length, &param.bytesPerRow, &param.propDelay};
     const uint16_t tokenCount = embeddedCliGetTokenCount(args);
-    if (tokenCount > 0) {
-       param.baseAddr = strtoul(embeddedCliGetToken(args, 1), NULL, 0);
-    }
-    if (tokenCount > 1) {
-       param.length = strtoul(embeddedCliGetToken(args, 2), NULL, 0);
-    }
-    if (tokenCount > 2) {
-       param.bytesPerRow = strtoul(embeddedCliGetToken(args, 3), NULL, 0);
+    const uint tokensToParse = min_u32(tokenCount, count_of(tokens));
+    for (uint i = 0; i < tokensToParse; i++) {
+        *tokens[i] = strtoul(embeddedCliGetToken(args, i+1), NULL, 0);
     }
     if (param.length > sizeof(gBufferROM)) {
         printf("Error length too long, truncating to 0x%x\r\n", sizeof(gBufferROM));
@@ -149,8 +154,8 @@ int main()
     CliCommandBinding dumpBinding = {
         "dump",
         "Dump ROM\r\n"
-        "\tusage: dump [base addr] [length] [bytes per row]\r\n"
-        "\texample: dump 0x100 0xf00 32",
+        "\tusage: dump [base addr] [length] [bytes per row] [setup time (us)]\r\n"
+        "\texample: dump 0x100 0xf00 32 10",
         true,
         NULL,
         cliDump
@@ -162,12 +167,17 @@ int main()
     }
 
     embeddedCliProcess(cli);
+    int cnt = 0;
     for (;;) {
         int c = stdio_getchar_timeout_us(0);
-        // 10Hz blink
+        // 2Hz blink
         // TODO: make timer or PWM based
-        gpio_xor_mask(1 << kPinLED);
-        sleep_ms(100);
+        cnt++;
+        if (cnt == 50) {
+            cnt = 0;
+            gpio_xor_mask(1 << kPinLED);
+        }
+        sleep_ms(10);
         if (c != PICO_ERROR_TIMEOUT) {
             embeddedCliReceiveChar(cli, c);
             embeddedCliProcess(cli);
