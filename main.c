@@ -14,6 +14,10 @@ static uint8_t gBufferROM[kBufferCount];
 
 static const uint kPinLED = PICO_DEFAULT_LED_PIN;
 
+#define kOutputPinStart 2
+#define kInputPinStart 18
+#define kOutputMask (0xffff << kOutputPinStart)
+
 static inline uint32_t min_u32(uint32_t a, uint32_t b)
 {
     return a < b ? a : b;
@@ -48,14 +52,13 @@ static void dumpROM(const dump_parameter *param, uint8_t *buffer)
         }
         const uint addr = baseAddr + offset;
         uint32_t oe = 0;
-        uint32_t outVal = ((oe << 15 ) | addr) << 2; // OE low, starts GP2
-        gpio_put_masked(0x03FFFC, outVal);
+        uint32_t outVal = ((oe << 15) | addr) << kOutputPinStart; // OE low, starts GP2
+        gpio_put_masked(kOutputMask, outVal);
         sleep_us(param->propDelay);
 
         uint32_t inVal = gpio_get_all();
         // lower 5 = GP18..22, upper 3 = GP26-28
-        uint32_t dataVal = ((inVal & 0x1C000000) >> (26-5)) | ((inVal & 0x007C0000) >> 18);
-
+        uint32_t dataVal = ((inVal & 0x1C000000) >> (26-5)) | ((inVal & 0x007C0000) >> kInputPinStart);
         buffer[offset] = (uint8_t)dataVal;
     }
 
@@ -69,6 +72,16 @@ static void dumpROM(const dump_parameter *param, uint8_t *buffer)
                 printf(" %02x%02x", buffer[idx], buffer[idx+1]);
                 if ((idx & 0xFF) == 0) {
                     gpio_xor_mask(1 << kPinLED);
+                }
+            }
+            printf("  ");
+            for (uint b = 0; b < curCount; b++) {
+                uint idx = curOffset + b;
+                uint8_t c = buffer[idx];
+                if (c >= 0x20 && c <= 0x7E) {
+                    putchar(c);
+                } else {
+                    putchar('.');
                 }
             }
             curOffset += curCount;
@@ -114,7 +127,7 @@ static void initializeGPIO(void)
     // 1098|7654|3210|9876|5432|1098|7654|3210
     // ----|----|----|----|----|----|----|----
     // ...I|IIL.|.III|IIOO|OOOO|OOOO|OOOO|OOUU
-    const uint32_t outMask = 0x0003FFFC; // A0..14,/OE = GP2..GP17
+    const uint32_t outMask = kOutputMask; // A0..14,/OE = GP2..GP17
     const uint32_t inMask  = 0x1C7C0000; // D0..4 = GP18..22, D5..7 = GP26-28
 
     // init status LED (GP25 on Pico boards)
