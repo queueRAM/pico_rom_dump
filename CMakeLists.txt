@@ -23,8 +23,8 @@ target_link_libraries(PicoROMDump pico_stdlib)
 
 # Enable USB stdio, disable UART
 # TODO: reverse these for USB usage
-pico_enable_stdio_usb(PicoROMDump 0)
-pico_enable_stdio_uart(PicoROMDump 1)
+pico_enable_stdio_usb(PicoROMDump 1)
+pico_enable_stdio_uart(PicoROMDump 0)
 
 # create map/bin/hex/uf2 file in addition to ELF.
 pico_add_extra_outputs(PicoROMDump)
