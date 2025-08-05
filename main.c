@@ -33,6 +33,7 @@ typedef struct {
     uint length;
     uint bytesPerRow;
     uint propDelay;
+    uint rawHex;
 } dump_parameter;
 
 // default dump parameters
@@ -40,7 +41,8 @@ static const dump_parameter kDefaultParameters = {
     .baseAddr = 0x0000,
     .length = 0x8000,
     .bytesPerRow = 16,
-    .propDelay = 1, // TODO: OE->output propagation delay ≈ 200ns?
+    .propDelay = 1, // TODO: CE->output propagation delay ≈ 200ns?
+    .rawHex = 0,
 };
 
 static void dumpROM(const dump_parameter *param, uint8_t *buffer)
@@ -51,8 +53,8 @@ static void dumpROM(const dump_parameter *param, uint8_t *buffer)
             gpio_xor_mask(1 << kPinLED);
         }
         const uint addr = baseAddr + offset;
-        uint32_t oe = 0;
-        uint32_t outVal = ((oe << 15) | addr) << kOutputPinStart; // OE low, starts GP2
+        uint32_t ce = 0;
+        uint32_t outVal = ((ce << 15) | addr) << kOutputPinStart; // CE low, starts GP2
         gpio_put_masked(kOutputMask, outVal);
         sleep_us(param->propDelay);
 
@@ -66,7 +68,9 @@ static void dumpROM(const dump_parameter *param, uint8_t *buffer)
         uint curOffset = 0;
         while (curOffset < param->length) {
             uint32_t curCount = min_u32(param->bytesPerRow, param->length - curOffset);
-            printf("%04x:", baseAddr + curOffset);
+            if (!param->rawHex) {
+                printf("%04x:", baseAddr + curOffset);
+            }
             for (uint b = 0; b < curCount; b+=2) {
                 uint idx = curOffset + b;
                 printf(" %02x%02x", buffer[idx], buffer[idx+1]);
@@ -74,14 +78,16 @@ static void dumpROM(const dump_parameter *param, uint8_t *buffer)
                     gpio_xor_mask(1 << kPinLED);
                 }
             }
-            printf("  ");
-            for (uint b = 0; b < curCount; b++) {
-                uint idx = curOffset + b;
-                uint8_t c = buffer[idx];
-                if (c >= 0x20 && c <= 0x7E) {
-                    putchar(c);
-                } else {
-                    putchar('.');
+            if (!param->rawHex) {
+                printf("  ");
+                for (uint b = 0; b < curCount; b++) {
+                    uint idx = curOffset + b;
+                    uint8_t c = buffer[idx];
+                    if (c >= 0x20 && c <= 0x7E) {
+                        putchar(c);
+                    } else {
+                        putchar('.');
+                    }
                 }
             }
             curOffset += curCount;
@@ -103,7 +109,7 @@ static void cliTest([[maybe_unused]] EmbeddedCli *cli, char *args, void *context
 static void cliDump([[maybe_unused]] EmbeddedCli *cli, char *args, void *context)
 {
     dump_parameter param = kDefaultParameters;
-    uint *tokens[] = {&param.baseAddr, &param.length, &param.bytesPerRow, &param.propDelay};
+    uint *tokens[] = {&param.baseAddr, &param.length, &param.bytesPerRow, &param.propDelay, &param.rawHex};
     const uint16_t tokenCount = embeddedCliGetTokenCount(args);
     const uint tokensToParse = min_u32(tokenCount, count_of(tokens));
     for (uint i = 0; i < tokensToParse; i++) {
@@ -127,7 +133,7 @@ static void initializeGPIO(void)
     // 1098|7654|3210|9876|5432|1098|7654|3210
     // ----|----|----|----|----|----|----|----
     // ...I|IIL.|.III|IIOO|OOOO|OOOO|OOOO|OOUU
-    const uint32_t outMask = kOutputMask; // A0..14,/OE = GP2..GP17
+    const uint32_t outMask = kOutputMask; // A0..14,/CE = GP2..GP17
     const uint32_t inMask  = 0x1C7C0000; // D0..4 = GP18..22, D5..7 = GP26-28
 
     // init status LED (GP25 on Pico boards)
@@ -167,7 +173,7 @@ int main()
     CliCommandBinding dumpBinding = {
         "dump",
         "Dump ROM\r\n"
-        "\tusage: dump [base addr] [length] [bytes per row] [setup time (us)]\r\n"
+        "\tusage: dump [base addr] [length] [bytes per row] [prop. delay (us)] [raw hex]\r\n"
         "\texample: dump 0x100 0xf00 32 10",
         true,
         NULL,

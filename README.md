@@ -2,7 +2,7 @@
 
 The Pico ROM Dumper turns the Raspberry Pi Pico (or Pico 2) into a device
 capable of dumping the contents of a ROM device. It currently supports
-8-bit parallel data bus, 15-bit address bus, and OE (output enable) pins.
+8-bit parallel data bus, 15-bit address bus, and CE (chip enable) pins.
 Since the Pico operates at 3.3V I/O, it is assumed that either the ROM will
 operate at 3.3V or level shifters are used to translate the ROM's voltage to
 be compatible with 3.3V.
@@ -59,7 +59,7 @@ picocom v3.1
 |   A10 |  16 | GP12 |        | GP19    | 25  | D1    |
 |   A11 |  17 | GP13 |        | GP18    | 24  | D0    |
 |       |  18 |  GND |        | GND     | 23  |       |
-|   A12 |  19 | GP14 |        | GP17    | 22  | /OE   |
+|   A12 |  19 | GP14 |        | GP17    | 22  | /CE   |
 |   A13 |  20 | GP15 |        | GP16    | 21  | A14   |
 +-------+-----+------+--------+---------+-----+-------+
 ```
